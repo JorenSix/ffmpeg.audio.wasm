@@ -1,0 +1,26 @@
+ffmpeg.audio.wasm
+=================
+
+This repository contains two WebAssembly builds with different licenses, and
+the source code (build scripts, C glue, JavaScript wrappers, examples) to make them.
+
+dist/decode/   FFmpeg (libavformat, libavcodec, libavutil, libswresample),
+               built without GPL components.
+               License: GNU Lesser General Public License v2.1 or later.
+               Full text: dist/decode/LICENSE
+
+dist/full/     FFmpeg including the ffmpeg command line tool, LAME (LGPL),
+               Opus (BSD) and the Rubber Band Library (GPL).
+               License: GNU General Public License v2 or later.
+               Full text and third-party notices: dist/full/LICENSE
+               Rubber Band is also available under a commercial license from
+               https://breakfastquay.com/rubberband/
+
+Everything else in this repository (Makefile, Dockerfile, config/, scripts/,
+src/, js/, test/, examples/, docs/) is Copyright (c) Joren Six, IPEM, Ghent
+University, and is licensed under the GNU Lesser General Public License v2.1 or
+later, the same license as the decode build (see dist/decode/LICENSE).
+
+The source code of the FFmpeg version used, and of LAME, Opus and Rubber Band,
+is available from the URLs in versions.env (verified by the sha256 sums listed
+there). The patch applied to Rubber Band is in patches/.

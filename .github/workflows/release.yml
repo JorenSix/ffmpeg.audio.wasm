@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write   # create the GitHub release
+  id-token: write   # npm trusted publishing (OIDC) and provenance
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build both artifacts (Docker)
+        run: make build
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Install native ffmpeg for tests
+        run: |
+          curl -fsSL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ
+          echo "$PWD/$(ls -d ffmpeg-*-static)" >> "$GITHUB_PATH"
+
+      - name: Test
+        run: make test
+
+      - name: Check the tag matches package.json
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+
+      - name: Publish to npm (trusted publishing, with provenance)
+        run: npm publish --provenance --access public
+
+      - name: GitHub release with the build attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && zip -r ../ffmpeg.audio.wasm-$GITHUB_REF_NAME.zip .)
+          gh release create "$GITHUB_REF_NAME" ffmpeg.audio.wasm-$GITHUB_REF_NAME.zip dist/BUILD_INFO.txt \
+            --title "$GITHUB_REF_NAME" --generate-notes

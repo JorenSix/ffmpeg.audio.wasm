@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache sources and Emscripten system libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache-docker/src
+            .cache-docker/emscripten
+          key: deps-${{ hashFiles('versions.env') }}
+
+      - name: Build both artifacts (Docker)
+        run: make build
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install native ffmpeg for fixtures and the ffprobe comparison
+        run: |
+          # The parity test compares against ffprobe of the same major version as the build.
+          curl -fsSL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ
+          echo "$PWD/$(ls -d ffmpeg-*-static)" >> "$GITHUB_PATH"
+
+      - name: Test
+        run: make test
+
+      - name: Size report
+        run: |
+          {
+            echo '### Wasm sizes'
+            echo '```'
+            make -s sizes
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Committed dist/ matches the sources
+        run: |
+          # Builds are not bit-for-bit reproducible across hosts; compare the JS/types and flag
+          # files, and warn (not fail) when the wasm differs.
+          git diff --exit-code -- dist/decode/decode.js dist/decode/decode.d.ts dist/full/full.js dist/full/full.d.ts
+          git diff --quiet -- dist || echo "::warning::dist/ differs from the committed build; run 'make' and commit dist/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
