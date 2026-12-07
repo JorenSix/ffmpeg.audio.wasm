@@ -12,7 +12,7 @@ jobs:
   build-and-test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache sources and Emscripten system libraries
         uses: actions/cache@v4
