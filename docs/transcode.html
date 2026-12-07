@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- GitHub Pages cannot send COOP/COEP headers; this service worker adds them so the
+       threaded full build gets SharedArrayBuffer (it reloads the page once). -->
+  <script src="coi-serviceworker.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="images/audio.svg" type="image/svg+xml">
+  <title>Transcode audio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="crumbs"><a href="index.html">ffmpeg.audio.wasm demos</a></nav>
+  <h1>Transcode audio</h1>
+  <p class="lead">Converts audio files with the <code>ffmpeg</code> command line tool (the <strong>full</strong> build),
+    in your browser. Files are processed one after another.</p>
+
+  <div id="message" hidden></div>
+
+  <fieldset>
+    <legend>1. Select output format</legend>
+    <div id="formats"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>2. Select audio files</legend>
+    <div id="picker"></div>
+  </fieldset>
+
+  <fieldset id="results" hidden>
+    <legend>3. Listen to and download your files</legend>
+    <div class="table-wrap"><table class="results"><tbody id="result-rows"></tbody></table></div>
+    <p><button type="button" class="secondary" id="clear">Clear list</button></p>
+  </fieldset>
+
+  <footer id="build-info"></footer>
+
+  <script type="module">
+    import { setupFileInput, setupFormatChoice, createJobQueue, requireCrossOriginIsolation, showBuildInfo, showError } from './common.js';
+
+    const $ = (id) => document.getElementById(id);
+    const selectedFormat = setupFormatChoice($('formats'));
+    const picker = setupFileInput($('picker'), (files) => {
+      for (const file of files) queue.add(file, { ext: selectedFormat() });
+    });
+    $('clear').addEventListener('click', () => { $('result-rows').replaceChildren(); $('results').hidden = true; });
+
+    let queue;
+    if (!requireCrossOriginIsolation($('message'))) {
+      picker.setEnabled(false);
+      showBuildInfo($('build-info'), { build: 'full', version: 'not loaded' });
+    } else {
+      // The full build is only loaded on cross-origin isolated pages.
+      const ffmpeg = import('./dist/full/full.js').then(({ createFFmpeg }) => createFFmpeg());
+      ffmpeg.then(
+        (ff) => showBuildInfo($('build-info'), { build: 'full', version: ff.version }),
+        (e) => { picker.setEnabled(false); showError($('message'), `Could not load the full build: ${e.message}`); });
+      queue = createJobQueue({ ffmpeg, tbody: $('result-rows'), onStart: () => { $('results').hidden = false; } });
+    }
+  </script>
+</body>
+</html>

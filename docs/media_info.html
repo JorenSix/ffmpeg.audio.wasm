@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="images/audio.svg" type="image/svg+xml">
+  <title>Media info</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="modulepreload" href="dist/decode/decode.js">
+</head>
+<body>
+  <nav class="crumbs"><a href="index.html">ffmpeg.audio.wasm demos</a></nav>
+  <h1>Media info</h1>
+  <p class="lead">Format and stream details, the same as <code>ffprobe -show_format -show_streams</code>,
+    computed in your browser with the small <strong>decode</strong> build.</p>
+
+  <div id="message" hidden></div>
+
+  <fieldset>
+    <legend>Select media files</legend>
+    <div id="picker"></div>
+  </fieldset>
+
+  <div id="results"></div>
+
+  <footer id="build-info"></footer>
+
+  <script type="module">
+    import { createDecoder } from './dist/decode/decode.js';
+    import { el, icon, format, setupFileInput, showBuildInfo, showError } from './common.js';
+
+    const results = document.getElementById('results');
+    const message = document.getElementById('message');
+
+    const decoderPromise = createDecoder({ logLevel: 'quiet' });
+    decoderPromise.then(
+      (d) => showBuildInfo(document.getElementById('build-info'), { build: 'decode', version: d.version }),
+      (e) => showError(message, `Could not load the decode build: ${e.message}`));
+
+    // Probe files one after another, in the order they were selected.
+    let queue = Promise.resolve();
+    setupFileInput(document.getElementById('picker'), (files) => {
+      for (const file of files) queue = queue.then(() => showFile(file));
+    }, { label: 'Select media files' });
+
+    const dash = '–';
+    const val = (v) => (v == null || v === '' ? dash : String(v));
+    const withLong = (name, long) => (long && long !== name ? `${name} (${long})` : val(name));
+
+    function tagList(tags) {
+      const entries = Object.entries(tags ?? {});
+      if (!entries.length) return null;
+      return el('table', { className: 'kv' },
+        el('tbody', {}, entries.map(([k, v]) => el('tr', {}, el('th', { scope: 'row', textContent: k }), el('td', { textContent: v })))));
+    }
+
+    /** For each audio stream: can this build open a decoder for it? */
+    function decodability(file, streams) {
+      const map = new Map();
+      for (const s of streams) {
+        if (s.codec_type === 'audio') map.set(s.index, file.canDecode(s.index));
+      }
+      return map;
+    }
+
+    async function showFile(file) {
+      const card = el('section', { className: 'card' }, el('h2', { textContent: file.name }));
+      results.append(card);
+      const status = el('p', { className: 'muted', textContent: 'Reading…' });
+      card.append(status);
+      let opened;
+      try {
+        const decoder = await decoderPromise;
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const t0 = performance.now();
+        opened = decoder.open(bytes, { filename: file.name });
+        const info = opened.probe();
+        const best = opened.bestAudioStream();
+        const decodable = decodability(opened, info.streams);
+        const ms = performance.now() - t0;
+        status.remove();
+        card.append(...render(info, best, decodable, ms));
+      } catch (e) {
+        status.className = 'error';
+        status.textContent = `Not a media file this build can read: ${e.message}`;
+      } finally {
+        opened?.close();
+      }
+    }
+
+    function render(info, best, decodable, ms) {
+      const f = info.format;
+      const formatTable = el('table', { className: 'kv' }, el('tbody', {},
+        [
+          ['Format', withLong(f.format_name, f.format_long_name)],
+          ['Duration', f.duration != null ? `${format.duration(f.duration)} (${Number(f.duration)} s)` : dash],
+          ['Size', f.size != null ? `${format.bytes(f.size)} (${Number(f.size).toLocaleString('en')} bytes)` : dash],
+          ['Bit rate', format.bitrate(f.bit_rate)],
+          ['Start time', val(f.start_time)],
+          ['Streams', val(f.nb_streams)],
+          ['Probe score', val(f.probe_score)],
+        ].map(([k, v]) => el('tr', {}, el('th', { scope: 'row', textContent: k }), el('td', { className: 'num', textContent: v })))));
+
+      const out = [el('div', { className: 'table-wrap' }, formatTable)];
+      const tags = tagList(f.tags);
+      if (tags) out.push(el('h3', { textContent: 'Tags' }), el('div', { className: 'table-wrap' }, tags));
+
+      const head = ['#', 'Type', 'Codec', 'Sample rate', 'Channels', 'Sample format', 'Bit rate', 'Duration', 'Video', 'Tags', 'Decodable'];
+      const rows = info.streams.map((s) => {
+        const isBest = s.index === best;
+        const type = s.codec_type ?? 'unknown';
+        const typeIcon = type === 'audio' ? icon('audio') : type === 'video' ? icon('video') : null;
+        const codec = el('td', {},
+          el('strong', { textContent: val(s.codec_name) }),
+          s.codec_long_name && s.codec_long_name !== s.codec_name ? el('div', { className: 'muted', textContent: s.codec_long_name }) : null,
+          s.profile ? el('div', { className: 'muted', textContent: `profile: ${s.profile}` }) : null);
+        const channels = s.channels != null ? `${s.channels}${s.channel_layout ? ` (${s.channel_layout})` : ''}` : dash;
+        const video = type === 'video'
+          ? `${s.width ?? '?'}×${s.height ?? '?'}${s.pix_fmt ? ` ${s.pix_fmt}` : ''}, ${format.frameRate(s.avg_frame_rate !== '0/0' ? s.avg_frame_rate : s.r_frame_rate)}`
+          : dash;
+        const streamTags = Object.entries(s.tags ?? {})
+          .filter(([k]) => ['language', 'title', 'handler_name'].includes(k))
+          .map(([k, v]) => `${k}: ${v}`).join(', ') || dash;
+        let can = dash;
+        if (type === 'audio') {
+          can = decodable.get(s.index)
+            ? el('span', { className: 'badge ok', textContent: 'yes' })
+            : el('span', { className: 'badge fail' }, icon('cross'), ' no');
+        }
+        return el('tr', { className: isBest ? 'best' : '' },
+          el('td', { className: 'num nowrap' }, String(s.index), isBest ? ' ' : '', isBest ? icon('flag', 'Best audio stream') : null),
+          el('td', { className: 'nowrap' }, typeIcon, ' ', type),
+          codec,
+          el('td', { className: 'num', textContent: format.sampleRate(s.sample_rate) }),
+          el('td', { textContent: channels }),
+          el('td', { textContent: val(s.sample_fmt) }),
+          el('td', { className: 'num', textContent: format.bitrate(s.bit_rate) }),
+          el('td', { className: 'num', textContent: format.duration(s.duration) }),
+          el('td', { textContent: video }),
+          el('td', { textContent: streamTags }),
+          el('td', {}, can));
+      });
+      out.push(
+        el('h3', { textContent: 'Streams' }),
+        el('div', { className: 'table-wrap' }, el('table', {},
+          el('thead', {}, el('tr', {}, head.map((h) => el('th', { scope: 'col', textContent: h })))),
+          el('tbody', {}, rows))),
+        el('p', { className: 'muted' },
+          best >= 0
+            ? [icon('flag'), ` Stream ${best} is the best audio stream; the decode build would decode it.`]
+            : [icon('cross'), ' No audio stream this build can decode.'],
+          ` Probed in ${ms.toFixed(1)} ms.`),
+        el('details', {}, el('summary', { textContent: 'ffprobe JSON' }), el('pre', { textContent: JSON.stringify(info, null, 2) })));
+      return out;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="images/audio.svg" type="image/svg+xml">
+  <title>Decode &amp; waveform</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="modulepreload" href="dist/decode/decode.js">
+</head>
+<body>
+  <nav class="crumbs"><a href="index.html">ffmpeg.audio.wasm demos</a></nav>
+  <h1>Decode &amp; waveform</h1>
+  <p class="lead">Decodes an audio file to Float32 PCM with the small <strong>decode</strong> build
+    (<code>file.decodeAll()</code>), draws the waveform and plays it with Web Audio.</p>
+
+  <div id="message" hidden></div>
+
+  <fieldset>
+    <legend>1. Output format</legend>
+    <div class="form-row">
+      <label>Sample rate
+        <select id="rate">
+          <option value="0">source</option>
+          <option value="44100">44100 Hz</option>
+          <option value="48000">48000 Hz</option>
+          <option value="16000">16000 Hz</option>
+        </select>
+      </label>
+      <label>Channels
+        <select id="channels">
+          <option value="0">source</option>
+          <option value="1">mono</option>
+          <option value="2">stereo</option>
+        </select>
+      </label>
+      <span class="muted">Changing an option decodes the file again.</span>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>2. Select an audio file</legend>
+    <div id="picker"></div>
+  </fieldset>
+
+  <section id="output" class="card" hidden>
+    <h2 id="title"></h2>
+    <dl class="stats" id="stats"></dl>
+    <div class="wave-wrap">
+      <canvas class="wave" id="wave" tabindex="0" aria-label="Waveform: click to play from that position"></canvas>
+    </div>
+    <p class="form-row">
+      <button type="button" id="play">Play</button>
+      <span class="muted num" id="clock">0:00.00</span>
+      <span class="muted">Click the waveform to play from that position.</span>
+    </p>
+    <h3>Source</h3>
+    <div class="table-wrap"><table class="kv"><tbody id="probe"></tbody></table></div>
+  </section>
+
+  <footer id="build-info"></footer>
+
+  <script type="module">
+    import { createDecoder } from './dist/decode/decode.js';
+    import { el, format, setupFileInput, showBuildInfo, showError } from './common.js';
+
+    const $ = (id) => document.getElementById(id);
+    const message = $('message');
+    const canvas = $('wave');
+    const playButton = $('play');
+
+    const decoderPromise = createDecoder({ logLevel: 'quiet' });
+    decoderPromise.then(
+      (d) => showBuildInfo($('build-info'), { build: 'decode', version: d.version }),
+      (e) => showError(message, `Could not load the decode build: ${e.message}`));
+
+    let source = null;  // { name, bytes }
+    let buffer = null;  // AudioBuffer
+    let peaks = null;   // per channel: Float32Array of [min, max] pairs per pixel column
+
+    setupFileInput($('picker'), ([file]) => load(file), { multiple: false, label: 'Select an audio file' });
+    for (const id of ['rate', 'channels']) $(id).addEventListener('change', () => source && decode());
+
+    async function load(file) {
+      source = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+      await decode();
+    }
+
+    async function decode() {
+      stop();
+      offset = 0;
+      message.hidden = true;
+      $('output').hidden = false;
+      $('title').textContent = source.name;
+      $('stats').replaceChildren(stat('Status', 'decoding…'));
+      // Let the browser paint the status before the (synchronous) decode blocks the main thread.
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+
+      let file;
+      try {
+        const decoder = await decoderPromise;
+        const t0 = performance.now();
+        file = decoder.open(source.bytes, { filename: source.name });
+        const info = file.probe();
+        const audio = file.decodeAll({ sampleRate: Number($('rate').value), channels: Number($('channels').value) });
+        const ms = performance.now() - t0;
+        if (!audio.length) throw new Error('the file contains no audio samples');
+
+        buffer = new AudioBuffer({ length: audio.length, numberOfChannels: audio.channels, sampleRate: audio.sampleRate });
+        audio.channelData.forEach((data, c) => buffer.copyToChannel(data, c));
+        const seconds = audio.length / audio.sampleRate;
+        $('stats').replaceChildren(
+          stat('Duration', format.duration(seconds)),
+          stat('Output', `${format.sampleRate(audio.sampleRate)}, ${audio.channels} ch`),
+          stat('Samples', `${audio.length.toLocaleString('en')} / channel`),
+          stat('Decode time', `${ms.toFixed(1)} ms`),
+          stat('Real-time factor', `${Math.round(seconds / (ms / 1000)).toLocaleString('en')}× faster than real time`));
+        renderProbe(info, file.bestAudioStream());
+        computePeaks();
+        draw();
+      } catch (e) {
+        buffer = null;
+        peaks = null;
+        $('output').hidden = true;
+        showError(message, `Could not decode ${source.name}: ${e.message}`);
+      } finally {
+        file?.close();
+      }
+    }
+
+    function stat(label, value) {
+      return el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: value }));
+    }
+
+    function renderProbe(info, best) {
+      const f = info.format;
+      const s = info.streams.find((x) => x.index === best) ?? {};
+      const rows = [
+        ['Format', f.format_long_name ? `${f.format_name} (${f.format_long_name})` : f.format_name],
+        ['Duration', format.duration(f.duration)],
+        ['Size', format.bytes(f.size)],
+        ['Bit rate', format.bitrate(f.bit_rate ?? s.bit_rate)],
+        ['Decoded stream', `#${best} of ${info.streams.length}`],
+        ['Codec', [s.codec_long_name ? `${s.codec_name} (${s.codec_long_name})` : s.codec_name, s.profile].filter(Boolean).join(', ')],
+        ['Sample rate', format.sampleRate(s.sample_rate)],
+        ['Channels', s.channels != null ? `${s.channels}${s.channel_layout ? ` (${s.channel_layout})` : ''}` : '–'],
+        ['Sample format', s.sample_fmt ?? '–'],
+      ];
+      $('probe').replaceChildren(...rows.map(([k, v]) =>
+        el('tr', {}, el('th', { scope: 'row', textContent: k }), el('td', { textContent: v || '–' }))));
+    }
+
+    // ------------------------------------------------------------ waveform
+
+    function computePeaks() {
+      const columns = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+      peaks = [];
+      for (let c = 0; c < buffer.numberOfChannels; c++) {
+        const data = buffer.getChannelData(c);
+        const out = new Float32Array(columns * 2);
+        const step = data.length / columns;
+        for (let x = 0; x < columns; x++) {
+          const start = Math.floor(x * step);
+          const end = Math.max(start + 1, Math.floor((x + 1) * step));
+          let min = 1, max = -1;
+          for (let i = start; i < end && i < data.length; i++) {
+            const v = data[i];
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+          out[2 * x] = min;
+          out[2 * x + 1] = max;
+        }
+        peaks.push(out);
+      }
+    }
+
+    function draw() {
+      if (!peaks || !buffer || !canvas.clientWidth) return;
+      const dpr = devicePixelRatio;
+      const width = Math.round(canvas.clientWidth * dpr);
+      const height = Math.round(canvas.clientHeight * dpr);
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      if (peaks[0].length !== width * 2) computePeaks();
+      const css = getComputedStyle(document.documentElement);
+      const color = css.getPropertyValue('--wave').trim();
+      const played = css.getPropertyValue('--wave-played').trim();
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, width, height);
+      const lane = height / peaks.length;
+      const playX = buffer ? (position() / buffer.duration) * width : 0;
+      peaks.forEach((p, c) => {
+        const mid = lane * c + lane / 2;
+        const scale = lane / 2 * 0.95;
+        for (let x = 0; x < width; x++) {
+          const top = mid - p[2 * x + 1] * scale;
+          const bottom = mid - p[2 * x] * scale;
+          ctx.fillStyle = x < playX ? played : color;
+          ctx.fillRect(x, top, 1, Math.max(1, bottom - top));
+        }
+        if (c > 0) {
+          ctx.fillStyle = css.getPropertyValue('--border').trim();
+          ctx.fillRect(0, Math.round(lane * c), width, Math.max(1, Math.round(dpr)));
+        }
+      });
+      if (playing || offset > 0) {
+        ctx.fillStyle = css.getPropertyValue('--playhead').trim();
+        ctx.fillRect(Math.round(playX), 0, Math.max(1, Math.round(2 * dpr)), height);
+      }
+    }
+
+    new ResizeObserver(() => draw()).observe(canvas);
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw());
+
+    // ------------------------------------------------------------ playback
+
+    let audioContext = null;
+    let node = null;
+    let playing = false;
+    let startedAt = 0; // audioContext.currentTime when playback (re)started
+    let offset = 0;    // position in seconds at startedAt
+
+    const position = () => (playing ? Math.min(buffer.duration, offset + audioContext.currentTime - startedAt) : offset);
+
+    function play(from = offset) {
+      if (!buffer) return;
+      stop();
+      audioContext ??= new AudioContext();
+      audioContext.resume();
+      node = new AudioBufferSourceNode(audioContext, { buffer });
+      node.connect(audioContext.destination);
+      offset = Math.max(0, Math.min(from, buffer.duration));
+      startedAt = audioContext.currentTime;
+      node.start(0, offset);
+      playing = true;
+      const current = node;
+      node.onended = () => {
+        if (node !== current) return; // stopped for a seek
+        playing = false;
+        offset = 0;
+        node = null;
+        update();
+      };
+      playButton.textContent = 'Stop';
+      requestAnimationFrame(tick);
+    }
+
+    function stop() {
+      if (!node) return;
+      offset = position();
+      const n = node;
+      node = null;
+      playing = false;
+      n.stop();
+      update();
+    }
+
+    function update() {
+      playButton.textContent = playing ? 'Stop' : 'Play';
+      $('clock').textContent = format.duration(buffer ? position() : 0);
+      draw();
+    }
+
+    function tick() {
+      update();
+      if (playing) requestAnimationFrame(tick);
+    }
+
+    playButton.addEventListener('click', () => (playing ? stop() : play(offset >= buffer?.duration ? 0 : offset)));
+    canvas.addEventListener('click', (ev) => {
+      if (!buffer) return;
+      const rect = canvas.getBoundingClientRect();
+      play(((ev.clientX - rect.left) / rect.width) * buffer.duration);
+    });
+    canvas.addEventListener('keydown', (ev) => {
+      if (!buffer) return;
+      if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); playButton.click(); }
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        const t = position() + (ev.key === 'ArrowLeft' ? -1 : 1) * buffer.duration / 20;
+        if (playing) play(t); else { offset = Math.max(0, Math.min(t, buffer.duration)); update(); }
+      }
+    });
+  </script>
+</body>
+</html>

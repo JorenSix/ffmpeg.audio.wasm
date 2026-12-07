@@ -1,0 +1,13 @@
+ffmpeg.audio.wasm build info
+
+emsdk 7.0.3  ffmpeg 9.1  lame 3.100  opus 1.5.2  rubberband 4.0.0
+emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 7.0.3 (6503d1c639b451875dddf2391902505bc7a1f3ce)
+
+decode: -Oz -flto
+full:   -O2 -flto
+
+2f9770d14c8cccd5995ee0613dd3a7c91fbd038a45bd12104b56b534e209b12e  decode/decode.wasm
+24df8428030a64290df1365c7114e22186080a6d6f1e775c89e38e35feab804f  full/ffmpeg.wasm
+72afa500f3bf6c0cae2f105583324048779f6c2d330a1dc153e09c2493279a44  full/ffmpeg.js
+725c56863492933a486bcc758dd1e7e14d10f49ce265a9962d1d4bd43376f801  full/full.js
+37a7632429bd36a945b511ee72b1132768d1fb8b0e3c49188efbaec889b33a8f  decode/decode.js
