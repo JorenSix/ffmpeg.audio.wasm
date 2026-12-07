@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="images/audio.svg" type="image/svg+xml">
+  <title>ffmpeg.audio.wasm browser demos</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>ffmpeg.audio.wasm browser demos</h1>
+  <p class="lead">FFmpeg compiled to WebAssembly, running entirely in your browser: your files never leave your computer.</p>
+
+  <div class="card table-wrap">
+    <table>
+      <thead>
+        <tr><th>Demo</th><th>What it does</th><th>Build</th><th>COOP/COEP headers</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><a href="media_info.html">Media info</a></td>
+          <td>ffprobe-style format and stream information for any media file.</td>
+          <td><code>decode</code></td>
+          <td><span class="badge ok">not needed</span></td>
+        </tr>
+        <tr>
+          <td><a href="decode.html">Decode &amp; waveform</a></td>
+          <td>Decode a file to Float32 PCM, draw its waveform and play it with Web Audio.</td>
+          <td><code>decode</code></td>
+          <td><span class="badge ok">not needed</span></td>
+        </tr>
+        <tr>
+          <td><a href="transcode.html">Transcode</a></td>
+          <td>Convert audio files to MP3, WAV, Opus, FLAC or M4A with the ffmpeg command line.</td>
+          <td><code>full</code></td>
+          <td><span class="badge info">required</span></td>
+        </tr>
+        <tr>
+          <td><a href="pitch_speed_tempo_mod.html">Tempo &amp; pitch</a></td>
+          <td>Change tempo and pitch independently with the Rubber Band filter.</td>
+          <td><code>full</code></td>
+          <td><span class="badge info">required</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>The two builds</h2>
+  <ul>
+    <li><strong>decode</strong> (<code>dist/decode/decode.js</code>): a small, single-threaded probe and decode library.
+      It works on any static web server.</li>
+    <li><strong>full</strong> (<code>dist/full/full.js</code>): the complete <code>ffmpeg</code> command line tool with LAME, Opus and
+      Rubber Band, using threads. Browsers only allow the shared memory those threads need on a
+      <em>cross-origin isolated</em> page, served with
+      <code>Cross-Origin-Opener-Policy: same-origin</code> and <code>Cross-Origin-Embedder-Policy: require-corp</code>.</li>
+  </ul>
+  <p>To try the demos locally, run <code>python3 scripts/serve.py</code> and open
+    <a href="http://localhost:8005/">http://localhost:8005/</a>. This page is
+    <strong id="isolation">…</strong>.</p>
+
+  <footer class="build-info">ffmpeg.audio.wasm · <a href="https://github.com/JorenSix/ffmpeg.audio.wasm">source on GitHub</a></footer>
+
+  <script type="module">
+    document.getElementById('isolation').textContent = crossOriginIsolated
+      ? 'cross-origin isolated, so all demos work'
+      : 'not cross-origin isolated, so only the decode demos work';
+  </script>
+</body>
+</html>

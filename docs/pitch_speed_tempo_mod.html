@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- GitHub Pages cannot send COOP/COEP headers; this service worker adds them so the
+       threaded full build gets SharedArrayBuffer (it reloads the page once). -->
+  <script src="coi-serviceworker.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="images/audio.svg" type="image/svg+xml">
+  <title>Tempo or pitch modification</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="crumbs"><a href="index.html">ffmpeg.audio.wasm demos</a></nav>
+  <h1>Modify audio tempo or pitch</h1>
+  <p class="lead">Changes tempo and pitch independently with the Rubber Band filter
+    (<code>-af rubberband=tempo=…:pitch=…</code>) of the <strong>full</strong> build, in your browser.</p>
+
+  <div id="message" hidden></div>
+
+  <fieldset>
+    <legend>1. Select modification</legend>
+    <div class="slider">
+      <label for="tempo">Tempo: <output id="tempo-value" for="tempo">100</output> %</label>
+      <input type="range" id="tempo" min="10" max="300" value="100">
+    </div>
+    <div class="slider">
+      <label for="pitch">Pitch: <output id="pitch-value" for="pitch">100</output> %</label>
+      <input type="range" id="pitch" min="10" max="300" value="100">
+    </div>
+    <button type="button" class="secondary" id="reset">Reset</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>2. Select output format</legend>
+    <div id="formats"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>3. Select audio files</legend>
+    <div id="picker"></div>
+  </fieldset>
+
+  <fieldset id="results" hidden>
+    <legend>4. Listen to and download your files</legend>
+    <div class="table-wrap"><table class="results"><tbody id="result-rows"></tbody></table></div>
+    <p><button type="button" class="secondary" id="clear">Clear list</button></p>
+  </fieldset>
+
+  <footer id="build-info"></footer>
+
+  <script type="module">
+    import { setupFileInput, setupFormatChoice, createJobQueue, requireCrossOriginIsolation, showBuildInfo, showError } from './common.js';
+
+    const $ = (id) => document.getElementById(id);
+    for (const id of ['tempo', 'pitch']) {
+      const sync = () => { $(`${id}-value`).value = $(id).value; };
+      $(id).addEventListener('input', sync);
+      sync();
+    }
+    $('reset').addEventListener('click', () => {
+      for (const id of ['tempo', 'pitch']) { $(id).value = 100; $(`${id}-value`).value = 100; }
+    });
+
+    const selectedFormat = setupFormatChoice($('formats'));
+    const picker = setupFileInput($('picker'), (files) => {
+      const tempo = Number($('tempo').value);
+      const pitch = Number($('pitch').value);
+      for (const file of files) {
+        queue.add(file, {
+          ext: selectedFormat(),
+          filterArgs: ['-af', `rubberband=tempo=${tempo / 100}:pitch=${pitch / 100}`],
+          suffix: `-tempo${tempo}-pitch${pitch}`,
+          speed: tempo / 100, // ffmpeg reports output time, which runs faster or slower than the input
+        });
+      }
+    });
+    $('clear').addEventListener('click', () => { $('result-rows').replaceChildren(); $('results').hidden = true; });
+
+    let queue;
+    if (!requireCrossOriginIsolation($('message'))) {
+      picker.setEnabled(false);
+      showBuildInfo($('build-info'), { build: 'full', version: 'not loaded' });
+    } else {
+      const ffmpeg = import('./dist/full/full.js').then(({ createFFmpeg }) => createFFmpeg());
+      ffmpeg.then(
+        (ff) => showBuildInfo($('build-info'), { build: 'full', version: ff.version }),
+        (e) => { picker.setEnabled(false); showError($('message'), `Could not load the full build: ${e.message}`); });
+      queue = createJobQueue({ ffmpeg, tbody: $('result-rows'), onStart: () => { $('results').hidden = false; } });
+    }
+  </script>
+</body>
+</html>
