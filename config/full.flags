@@ -1,0 +1,142 @@
+# FFmpeg configure flags for the "full" build, applied AFTER config/decode.flags
+# (configure honours the last occurrence of a flag). Adds the ffmpeg CLI,
+# threads, filters, muxers and encoders on top of the decode whitelist.
+# Rubber Band is GPL, so this build is GPL-2.0-or-later.
+
+--enable-gpl
+--enable-pthreads
+--enable-avfilter
+--enable-ffmpeg
+--enable-libmp3lame
+--enable-libopus
+--enable-librubberband
+
+# --- protocols (the CLI reads and writes files in Emscripten's virtual FS) -----
+--enable-protocol=file
+--enable-protocol=pipe
+
+# --- muxers ---------------------------------------------------------------------
+--enable-muxer=adts
+--enable-muxer=aiff
+--enable-muxer=caf
+--enable-muxer=flac
+--enable-muxer=ipod
+--enable-muxer=matroska
+--enable-muxer=mp3
+--enable-muxer=mp4
+--enable-muxer=null
+--enable-muxer=oga
+--enable-muxer=ogg
+--enable-muxer=opus
+--enable-muxer=pcm_f32le
+--enable-muxer=pcm_s16be
+--enable-muxer=pcm_s16le
+--enable-muxer=w64
+--enable-muxer=wav
+--enable-muxer=webm
+
+# --- encoders -------------------------------------------------------------------
+--enable-encoder=aac
+--enable-encoder=alac
+--enable-encoder=flac
+--enable-encoder=libmp3lame
+--enable-encoder=libopus
+--enable-encoder=pcm_alaw
+--enable-encoder=pcm_f32le
+--enable-encoder=pcm_f64le
+--enable-encoder=pcm_mulaw
+--enable-encoder=pcm_s16be
+--enable-encoder=pcm_s16le
+--enable-encoder=pcm_s24le
+--enable-encoder=pcm_s32le
+--enable-encoder=pcm_u8
+--enable-encoder=vorbis
+--enable-encoder=wavpack
+
+# --- filters: plumbing the CLI inserts automatically ----------------------------
+--enable-filter=acopy
+--enable-filter=aformat
+--enable-filter=anull
+--enable-filter=aresample
+--enable-filter=asetnsamples
+--enable-filter=asetpts
+--enable-filter=asetrate
+--enable-filter=asplit
+--enable-filter=atrim
+--enable-filter=format
+--enable-filter=null
+
+# --- filters: tempo and pitch --------------------------------------------------
+--enable-filter=atempo
+--enable-filter=rubberband
+
+# --- filters: levels and dynamics -----------------------------------------------
+--enable-filter=acompressor
+--enable-filter=agate
+--enable-filter=alimiter
+--enable-filter=compand
+--enable-filter=dynaudnorm
+--enable-filter=loudnorm
+--enable-filter=mcompand
+--enable-filter=speechnorm
+--enable-filter=volume
+
+# --- filters: EQ -----------------------------------------------------------------
+--enable-filter=bandpass
+--enable-filter=bandreject
+--enable-filter=bass
+--enable-filter=biquad
+--enable-filter=equalizer
+--enable-filter=firequalizer
+--enable-filter=highpass
+--enable-filter=highshelf
+--enable-filter=lowpass
+--enable-filter=lowshelf
+--enable-filter=superequalizer
+--enable-filter=treble
+
+# --- filters: editing and channels ---------------------------------------------
+--enable-filter=acrossfade
+--enable-filter=adelay
+--enable-filter=afade
+--enable-filter=aloop
+--enable-filter=amerge
+--enable-filter=amix
+--enable-filter=apad
+--enable-filter=areverse
+--enable-filter=channelmap
+--enable-filter=channelsplit
+--enable-filter=join
+--enable-filter=pan
+--enable-filter=silencedetect
+--enable-filter=silenceremove
+
+# --- filters: effects and restoration ------------------------------------------
+--enable-filter=acrusher
+--enable-filter=adeclick
+--enable-filter=adeclip
+--enable-filter=aecho
+--enable-filter=afftdn
+--enable-filter=anlmdn
+--enable-filter=aphaser
+--enable-filter=chorus
+--enable-filter=crystalizer
+--enable-filter=dcshift
+--enable-filter=earwax
+--enable-filter=extrastereo
+--enable-filter=flanger
+--enable-filter=stereotools
+--enable-filter=stereowiden
+--enable-filter=tremolo
+--enable-filter=vibrato
+
+# --- filters: analysis and generators ----------------------------------------------
+--enable-filter=aeval
+--enable-filter=aevalsrc
+--enable-filter=anullsrc
+--enable-filter=ashowinfo
+--enable-filter=astats
+--enable-filter=ebur128
+--enable-filter=replaygain
+--enable-filter=sine
+--enable-filter=volumedetect

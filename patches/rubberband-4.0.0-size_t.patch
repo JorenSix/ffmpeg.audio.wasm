@@ -1,0 +1,14 @@
+--- a/src/common/mathmisc.h	2026-12-07 13:22:50
++++ b/src/common/mathmisc.h	2026-12-07 13:22:50
+@@ -26,6 +26,11 @@
+ 
+ #include "sysutils.h"
+ 
++#include <cstddef>
++#include <cmath>
++
++using std::size_t;
++
+ #ifndef M_PI
+ #define M_PI 3.14159265358979323846
+ #endif // M_PI
