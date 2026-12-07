@@ -24,8 +24,10 @@ jobs:
 
       - name: Install native ffmpeg for tests
         run: |
-          curl -fsSL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ
-          echo "$PWD/$(ls -d ffmpeg-*-static)" >> "$GITHUB_PATH"
+          # The probe test compares field by field with ffprobe of the SAME version as the build.
+          v=$(grep '^FFMPEG_VERSION=' versions.env | cut -d= -f2)
+          curl -fsSL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n${v}-latest-linux64-gpl-${v}.tar.xz" | tar -xJ
+          echo "$PWD/ffmpeg-n${v}-latest-linux64-gpl-${v}/bin" >> "$GITHUB_PATH"
 
       - name: Test
         run: make test

@@ -260,7 +260,7 @@ info:
 	@cat $(DIST)/BUILD_INFO.txt
 
 test: test/fixtures/s16.wav
-	node --test test/
+	node --test test/*.test.js
 
 test/fixtures/s16.wav:
 	test/make-fixtures.sh
