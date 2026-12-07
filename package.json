@@ -1,0 +1,38 @@
+{
+  "name": "ffmpeg.audio.wasm",
+  "version": "2.0.0",
+  "description": "Small FFmpeg 9.1 WebAssembly builds for audio: decode (almost) any audio format and probe media like ffprobe, in the browser and in Node. Optional full ffmpeg CLI build with Rubber Band.",
+  "type": "module",
+  "exports": {
+    "./decode": {
+      "types": "./dist/decode/decode.d.ts",
+      "default": "./dist/decode/decode.js"
+    },
+    "./decode.wasm": "./dist/decode/decode.wasm",
+    "./full": {
+      "types": "./dist/full/full.d.ts",
+      "default": "./dist/full/full.js"
+    },
+    "./full/*": "./dist/full/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "make build",
+    "test": "node --test test/"
+  },
+  "keywords": ["ffmpeg", "ffprobe", "wasm", "webassembly", "audio", "decoder", "mp3", "aac", "flac", "opus", "rubberband"],
+  "license": "(LGPL-2.1-or-later AND GPL-2.0-or-later)",
+  "author": "Joren Six",
+  "homepage": "https://github.com/JorenSix/ffmpeg.audio.wasm#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JorenSix/ffmpeg.audio.wasm.git"
+  }
+}
