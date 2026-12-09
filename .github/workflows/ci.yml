@@ -55,7 +55,7 @@ jobs:
           git diff --exit-code -- dist/decode/decode.js dist/decode/decode.d.ts dist/full/full.js dist/full/full.d.ts
           git diff --quiet -- dist || echo "::warning::dist/ differs from the committed build; run 'make' and commit dist/"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
